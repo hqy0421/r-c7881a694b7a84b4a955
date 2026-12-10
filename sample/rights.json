@@ -69,6 +69,23 @@
       "until": "2026-12-31"
     },
     {
+      "id": "ledger-2026",
+      "material": "ledger",
+      "sourceDigest": "6b1769da3bb8b318ae735b8263fb86ebcc4396b6cea5e1b6da5455d9f8ce03ad",
+      "document": "studio-deposit",
+      "credit": "Observatory Ledger by Mira Wen",
+      "channels": [
+        "proof",
+        "gallery",
+        "public"
+      ],
+      "uses": [
+        "embed"
+      ],
+      "from": "2026-01-01",
+      "until": "2026-12-31"
+    },
+    {
       "id": "dunes-2026",
       "material": "dunes",
       "sourceDigest": "a48d0f03abaac0c79fdb9ea76fc66aeef924c7c949f102498714ac5a148ffd5a",

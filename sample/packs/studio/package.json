@@ -23,6 +23,13 @@
       "creator": "Theo Lin",
       "type": "caption",
       "file": "colophon.txt"
+    },
+    {
+      "id": "ledger",
+      "title": "Observatory Ledger",
+      "creator": "Mira Wen",
+      "type": "prose",
+      "file": "ledger.txt"
     }
   ]
 }

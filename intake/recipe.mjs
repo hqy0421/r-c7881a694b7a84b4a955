@@ -10,17 +10,46 @@ function references(values, field) {
   return unique(list(values, field).map(v => id(v, field)), field);
 }
 
+function rangeInteger(value, field) {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
+    throw new InputError(field, 'expected a nonnegative integer character offset');
+  }
+  return value;
+}
+
+// A paragraph is either a bare material id (the full text) or an excerpt
+// declaration naming the material and a half-open [from, to) code point range.
+function paragraphRecord(raw, field, catalog) {
+  if (typeof raw === 'string') {
+    const material = id(raw, field);
+    const item = catalog.getMaterial(material, field);
+    if (item.type === 'illustration') {
+      throw new InputError(field, 'a paragraph must refer to text');
+    }
+    return { material, from: 0, to: item.textLength, full: true };
+  }
+  record(raw, field);
+  const material = id(raw.material, field + '.material');
+  const item = catalog.getMaterial(material, field);
+  if (item.type === 'illustration') {
+    throw new InputError(field, 'a paragraph must refer to text');
+  }
+  const from = rangeInteger(raw.from, field + '.from');
+  const to = rangeInteger(raw.to, field + '.to');
+  if (to <= from) throw new InputError(field, 'excerpt range must contain at least one character');
+  if (item.textLength !== null && to > item.textLength) {
+    throw new InputError(field, 'excerpt range reaches past the original text');
+  }
+  return { material, from, to, full: from === 0 && to === item.textLength };
+}
+
 function cardRecord(raw, catalog) {
   record(raw, 'cards');
   const key = id(raw.id, 'card.id');
-  const paragraphs = references(raw.paragraphs, key + '.paragraphs');
+  const paragraphs = list(raw.paragraphs, key + '.paragraphs').map(
+    (entry, index) => paragraphRecord(entry, key + '.paragraphs[' + index + ']', catalog)
+  );
   const plates = references(raw.plates, key + '.plates');
-  for (const ref of paragraphs) {
-    const material = catalog.getMaterial(ref, key);
-    if (material.type === 'illustration') {
-      throw new InputError(key, 'a paragraph must refer to text');
-    }
-  }
   for (const ref of plates) {
     const material = catalog.getMaterial(ref, key);
     if (material.type !== 'illustration') {

@@ -39,7 +39,17 @@ The compiler writes `.bundle/editions/<buildId>/edition.json` and `site/`. Comma
 
 ## Collection format
 
-`sample/collection.json` names the package directories and default selection. Each package lists materials with globally unique IDs, original file names, creators, and a material type. `sample/exhibit.json` declares cards, entry pages, inline child cards and details (deferred children). Text is embedded in module source while images are emitted as byte-identical copies. `sample/rights.json` identifies documents with exact SHA-256 digests and grants covering material revisions, allowed distribution channels, uses and inclusive dates.
+`sample/collection.json` names the package directories, the default selection and an optional `quota`: the maximum number of original-text characters (Unicode code points, not bytes) one issued distribution package may present. `sample/exhibit.json` declares cards, entry pages, inline child cards and details (deferred children). A card paragraph is either a material id (the full text) or an excerpt declaration `{ "material", "from", "to" }` with a half-open code point range into that text. Text is embedded in module source while images are emitted as byte-identical copies. `sample/rights.json` identifies documents with exact SHA-256 digests and grants covering material revisions, allowed distribution channels, uses and inclusive dates.
+
+## Excerpt accounting and the quota
+
+An audit follows the entry's complete graph and accounts for the actual original text the pages present, not just the materials involved:
+
+- Each embedded paragraph carries its `[from, to)` range into the compiled inputs, the audit report and the distribution slip.
+- Excerpts of the same original are merged into union ranges. Two overlapping excerpts count the overlapping characters once; an excerpt reached through a shared card contributes nothing the second time.
+- `quota.used` is the union length across every original in the selection. When a package declares a `quota` and the real excerpts exceed it, the audit holds with `excerpt-excess` (including the `limit`, `used` and `excess` detail) and the issue is blocked. Each excerpt can be individually legal while their combined union is over the ceiling.
+- The distribution slip contains an `excerpts` ledger with the covered union ranges and every appearance (compiled file plus range), and `CREDITS.txt` prints the same provenance per appearance.
+- A receipt re-derives the expected ranges from the current authority, then reads the paragraph literals physically present in the packaged card modules and confirms each presented slice equals the original text at the declared range. A page presenting text without provenance (`excerpt-undeclared`), a declared range the page does not present (`excerpt-missing`), a slice that differs from the original (`excerpt-differs`) or an over-quota union (`excerpt-excess`) holds the packet.
 
 The build identity covers all compiled file declarations, sizes, digests and graph edges. An audit follows an entry's complete graph, checks actual file bytes, and assesses each original material. The compiler names and accounts for copied plates separately. Issued archives contain the exact selected closure, an attribution folio, the original instrument files and a structured distribution record. Receipt compares the declared contents with the actual archive and the current authorized selection. Archives use regular ustar members.
 

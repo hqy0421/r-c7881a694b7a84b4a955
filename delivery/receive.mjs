@@ -1,7 +1,8 @@
 import path from 'node:path';
 import { lstat, mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
-import { digest, InputError, relativeName } from '../intake/fields.mjs';
+import { digest, InputError, relativeName, stableOrder } from '../intake/fields.mjs';
 import { assessRequest } from '../rights/assess.mjs';
+import { presentedExcerpts, verifyExcerptProvenance } from '../rights/excerpts.mjs';
 import { folioText, makeFolio, noticeIndex, STUDIO } from '../rights/folio.mjs';
 import { SLIP, SLIP_FORMAT } from './issue.mjs';
 import { decodeTar } from './tar.mjs';
@@ -21,7 +22,8 @@ function readSlip(members) {
   }
   if (slip?.format !== SLIP_FORMAT ||
       !Array.isArray(slip.sources) || !Array.isArray(slip.certificates) ||
-      !Array.isArray(slip.documents) || !Array.isArray(slip.contents)) {
+      !Array.isArray(slip.documents) || !Array.isArray(slip.contents) ||
+      !Array.isArray(slip.excerpts)) {
     throw new InputError(SLIP, 'invalid consignment format');
   }
   return slip;
@@ -110,7 +112,9 @@ export async function inspectPacket(bytes, edition, catalog, registry, request) 
       sources.push({
         file: asset.file,
         producer: STUDIO.document,
-        inputs: asset.inputs.map(({ material, sourceDigest, use }) => ({ material, sourceDigest, use }))
+        inputs: asset.inputs.map(({ material, sourceDigest, use, from, to }) => ({
+          material, sourceDigest, use, from, to
+        }))
       });
     }
     const docs = noticeIndex(folio, registry.documents);
@@ -126,6 +130,25 @@ export async function inspectPacket(bytes, edition, catalog, registry, request) 
       slip.documents, docs.map(({ bytes, ...row }) => row),
       'document', 'instrument-record', problems
     );
+    compareRecords(
+      slip.excerpts, report.excerpts,
+      'material', 'excerpt-record', problems
+    );
+    if (!sameValue(slip.quota, report.quota)) {
+      addProblem(problems, 'quota-record', 'quota', 'Quota record differs from current authority');
+    }
+    // Receipt follows what the pages actually present inside this archive.
+    const cardFiles = report.files
+      .filter(asset => asset.kind === 'card')
+      .map(asset => asset.file)
+      .sort(stableOrder);
+    const presented = presentedExcerpts(members, cardFiles);
+    verifyExcerptProvenance(slip.excerpts, presented, catalog, problems, addProblem);
+    const quota = report.quota;
+    if (quota.limit !== null && quota.used > quota.limit) {
+      addProblem(problems, 'excerpt-excess', 'quota',
+        'Actual excerpts use ' + quota.used + ' of ' + quota.limit + ' characters');
+    }
   }
   return {
     accepted: problems.length === 0,

@@ -1,10 +1,11 @@
 import { digest, InputError, stableOrder } from '../intake/fields.mjs';
 import { assessRequest } from '../rights/assess.mjs';
+import { excerptLedger } from '../rights/excerpts.mjs';
 import { folioText, makeFolio, noticeIndex, STUDIO } from '../rights/folio.mjs';
 import { encodeTar } from './tar.mjs';
 
 export const SLIP = 'distribution.json';
-export const SLIP_FORMAT = 'bundle-rights/consignment-1';
+export const SLIP_FORMAT = 'bundle-rights/consignment-2';
 
 export class Hold extends Error {
   constructor(report) {
@@ -42,10 +43,13 @@ export function packApproved(report, physical, registry) {
       inputs: asset.inputs.map(input => ({
         material: input.material,
         sourceDigest: input.sourceDigest,
-        use: input.use
+        use: input.use,
+        from: input.from,
+        to: input.to
       }))
     });
   }
+  const excerpts = excerptLedger(report.materials);
   const documents = noticeIndex(folio, registry.documents);
   for (const doc of documents) add(doc.file, doc.bytes, 'instrument');
   add('CREDITS.txt', Buffer.from(folioText(folio)), 'credits');
@@ -56,6 +60,8 @@ export function packApproved(report, physical, registry) {
     start: 'site/' + report.entryFile,
     certificates: report.materials.map(item => item.certificate),
     sources,
+    excerpts,
+    quota: report.quota,
     documents: documents.map(({ bytes, ...doc }) => doc),
     contents: contents.sort((a, b) => stableOrder(a.file, b.file))
   };

@@ -31,7 +31,15 @@ export function makeFolio(report) {
       grant: cert.grant,
       source: cert.source,
       sha256: cert.sourceDigest,
-      appearances: decision.appearances.map(row => ({ file: row.file, use: row.use }))
+      appearances: decision.appearances.map(row => row.use === 'embed'
+        ? {
+            file: row.file,
+            use: row.use,
+            from: row.from,
+            to: row.to,
+            excerpt: row.to - row.from < (decision.descriptor?.textLength ?? Infinity)
+          }
+        : { file: row.file, use: row.use })
     });
   }
   return {
@@ -67,7 +75,14 @@ export function folioText(folio) {
         'Original SHA-256: ' + entry.sha256
       );
       for (const appearance of entry.appearances) {
-        lines.push('  ' + appearance.use + ' in ' + appearance.file);
+        if (appearance.use === 'embed') {
+          const scope = appearance.excerpt
+            ? 'excerpt chars [' + appearance.from + ',' + appearance.to + ')'
+            : 'full text chars [0,' + appearance.to + ')';
+          lines.push('  ' + appearance.use + ' in ' + appearance.file + ' · ' + scope);
+        } else {
+          lines.push('  ' + appearance.use + ' in ' + appearance.file);
+        }
       }
     }
   }

@@ -20,10 +20,15 @@ export function channelComparison(report, catalog, registry) {
       }
     }
     const physical = report.files.filter(row => row.integrity !== 'verified');
+    // The character quota is channel-independent: an over-quota package is
+    // blocked in every channel comparison.
+    const quotaHolds = report.failures
+      .filter(failure => failure.code === 'excerpt-excess')
+      .map(failure => ({ material: null, reasons: [failure.code], detail: failure.detail }));
     result.push({
       channel,
-      allowed: blocked.length === 0 && !physical.length,
-      blocked,
+      allowed: blocked.length === 0 && !physical.length && !quotaHolds.length,
+      blocked: [...blocked, ...quotaHolds],
       changedGrants: changes,
       damagedFiles: physical.map(row => row.file)
     });

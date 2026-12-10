@@ -42,9 +42,18 @@ function emitCard(asset, card, catalog, recipe) {
     return '{ id: ' + literal(key) + ', title: ' + literal(recipe.cards.get(key).title) +
       ', load: () => import(' + literal(rel) + ') }';
   });
-  const paragraphs = card.paragraphs.map(key => {
-    const text = catalog.getMaterial(key);
-    return { id: key, text: text.body };
+  const paragraphs = card.paragraphs.map(paragraph => {
+    const material = catalog.getMaterial(paragraph.material);
+    const text = material.body === null
+      ? null
+      : [...material.body].slice(paragraph.from, paragraph.to).join('');
+    return {
+      id: paragraph.material,
+      from: paragraph.from,
+      to: paragraph.to,
+      excerpt: !paragraph.full,
+      text
+    };
   });
   const plates = card.plates.map(key => {
     const material = catalog.getMaterial(key);

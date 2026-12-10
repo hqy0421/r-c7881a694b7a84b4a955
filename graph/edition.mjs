@@ -11,12 +11,29 @@ const LINKS = ['static', 'dynamic', 'copy'];
 
 function inputRecord(raw, file) {
   record(raw, file + '.input');
+  const from = rangeField(raw.from, file + '.from');
+  const to = rangeField(raw.to, file + '.to');
+  if (raw.use === 'embed' && to <= from) {
+    throw new InputError(file + '.input', 'excerpt range must contain at least one character');
+  }
+  if (raw.use === 'copy' && from !== 0 && to !== 0) {
+    throw new InputError(file + '.input', 'copied plates carry no text range');
+  }
   return {
     material: id(raw.material, file + '.material'),
     source: relativeName(raw.source, file + '.source'),
     sourceDigest: checksum(raw.sourceDigest, file + '.sourceDigest'),
-    use: oneOf(raw.use, file + '.use', USES)
+    use: oneOf(raw.use, file + '.use', USES),
+    from,
+    to
   };
+}
+
+function rangeField(value, field) {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
+    throw new InputError(field, 'expected a nonnegative integer character offset');
+  }
+  return value;
 }
 
 function edgeRecord(raw, file) {

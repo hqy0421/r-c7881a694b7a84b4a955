@@ -36,9 +36,10 @@ export function fileDetails(target, row, crossLink) {
   }
   if (row.inputs.length) {
     add(target, 'h4', 'Original materials');
-    target.append(table(['Material', 'Use', 'Original file'], row.inputs.map(input => [
+    target.append(table(['Material', 'Use', 'Range', 'Original file'], row.inputs.map(input => [
       action(input.material, () => crossLink('materials', input.material)),
       input.use,
+      input.use === 'embed' ? '[' + input.from + ',' + input.to + ')' : '—',
       input.source
     ])));
   }
@@ -77,11 +78,29 @@ export function materialDetails(target, row, crossLink) {
     add(target, 'h4', 'Permission held');
     target.append(ordinaryList(row.reasons.map(reason)));
   }
-  const appearances = row.appearances.map(item => [
-    action(item.file, () => crossLink('files', item.file)), item.use, item.source
-  ]);
+  const appearances = row.appearances.map(item => {
+    const scope = item.use === 'embed'
+      ? '[' + item.from + ',' + item.to + ')'
+      : item.use;
+    return [
+      action(item.file, () => crossLink('files', item.file)), scope, item.source
+    ];
+  });
   add(target, 'h4', 'Where it is used');
-  target.append(table(['Compiled file', 'Use', 'Original'], appearances));
+  target.append(table(['Compiled file', 'Original range / use', 'Original'], appearances));
+  const excerpt = row.ranges?.length
+    ? {
+        ranges: row.ranges.map(range => '[' + range.from + ',' + range.to + ')').join(' '),
+        excerptLength: row.excerptLength
+      }
+    : null;
+  if (excerpt) {
+    add(target, 'h4', 'Excerpt provenance');
+    target.append(define([
+      ['Covered original ranges', excerpt.ranges],
+      ['Distinct characters used', String(excerpt.excerptLength)]
+    ]));
+  }
   if (row.considered.length) {
     add(target, 'h4', 'Grants evaluated');
     target.append(table(['Grant', 'Instrument', 'Result'], row.considered.map(item => [

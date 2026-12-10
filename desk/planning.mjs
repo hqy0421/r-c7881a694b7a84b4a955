@@ -14,7 +14,7 @@ function emptyAction(failure) {
 }
 
 function collectAction(table, failure, report, materials) {
-  const key = failure.code + '/' + (failure.material ?? failure.files[0]);
+  const key = failure.code + '/' + (failure.material ?? failure.files[0] ?? 'package');
   let action = table.get(key);
   if (!action) {
     action = emptyAction(failure);
@@ -22,6 +22,7 @@ function collectAction(table, failure, report, materials) {
   }
   action.entries.add(report.request.entry);
   for (const file of failure.files) action.files.add(file);
+  if (!failure.material) return;
   for (const grant of materials.get(failure.material)?.considered ?? []) {
     if (grant.reasons.some(reason => reason.code === failure.code)) {
       action.grants.add(grant.id);
@@ -38,7 +39,8 @@ function clearEntry(report) {
     entryFile: report.entryFile,
     materialCount: report.materials.length,
     fileCount: report.files.length,
-    holdCount: report.failures.length
+    holdCount: report.failures.length,
+    quotaUsed: report.quota.used
   };
 }
 
@@ -97,6 +99,7 @@ export async function distributionPlan(edition, catalog, registry, raw) {
     date: template.date,
     channel: template.channel,
     build: edition.buildId,
+    quota: reports[0].quota,
     entries,
     ready: entries.filter(entry => entry.allowed).map(entry => entry.id),
     actions: orderedActions(actions),

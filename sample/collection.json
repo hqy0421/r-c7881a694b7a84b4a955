@@ -4,6 +4,7 @@
     "packs/studio",
     "packs/field"
   ],
+  "quota": 1200,
   "selection": {
     "entry": "courtyard",
     "channel": "proof",

@@ -2,6 +2,7 @@ import { selection } from '../intake/recipe.mjs';
 import { followEntry, topology, usageLedger } from '../graph/reach.mjs';
 import { inspectBytes, traceAsset } from '../graph/inspection.mjs';
 import { resolveMaterial } from './match.mjs';
+import { assessExcerpts } from './excerpts.mjs';
 
 export function blockers(files, decisions) {
   const failures = [];
@@ -34,6 +35,16 @@ export function blockers(files, decisions) {
   return failures;
 }
 
+function excerptFailures(findings) {
+  return findings.map(finding => ({
+    code: finding.code,
+    material: finding.material,
+    files: finding.files,
+    entries: [],
+    detail: finding.detail ?? null
+  }));
+}
+
 export async function assessRequest(edition, catalog, registry, raw) {
   const request = selection(raw, edition.entries);
   const closure = followEntry(edition, request.entry);
@@ -42,7 +53,11 @@ export async function assessRequest(edition, catalog, registry, raw) {
   const decisions = usageLedger(edition, closure).map(
     usage => resolveMaterial(catalog, registry, usage, request)
   );
-  const failures = blockers(files, decisions);
+  const excerpts = assessExcerpts(catalog, decisions);
+  const failures = [
+    ...blockers(files, decisions),
+    ...excerptFailures(excerpts.findings)
+  ];
   return {
     report: {
       request,
@@ -53,6 +68,8 @@ export async function assessRequest(edition, catalog, registry, raw) {
       failures,
       files,
       materials: decisions,
+      excerpts: excerpts.ledger,
+      quota: excerpts.quota,
       topology: topology(edition, closure)
     },
     physical

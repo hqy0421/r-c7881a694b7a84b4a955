@@ -18,12 +18,14 @@ export function localRef(parent, child) {
   return rel.startsWith('.') ? rel : './' + rel;
 }
 
-export function useOf(material, use) {
+export function useOf(material, use, range = null) {
   return {
     material: material.id,
     source: material.source,
     sourceDigest: material.sha256,
-    use
+    use,
+    from: range ? range.from : 0,
+    to: range ? range.to : material.textLength
   };
 }
 
@@ -39,7 +41,8 @@ export function planEdition(recipe, catalog) {
   }
   add('runtime/display.mjs', 'runtime', 'studio', [], []);
   for (const card of recipe.cards.values()) {
-    const inputs = card.paragraphs.map(key => useOf(catalog.getMaterial(key), 'embed'));
+    const inputs = card.paragraphs.map(paragraph =>
+      useOf(catalog.getMaterial(paragraph.material), 'embed', paragraph));
     const edges = [edge('runtime/display.mjs', 'static', 'Card renderer')];
     for (const key of card.inline) {
       edges.push(edge(cardPath(key), 'static', recipe.cards.get(key).title));
@@ -52,7 +55,7 @@ export function planEdition(recipe, catalog) {
       const file = platePath(material);
       edges.push(edge(file, 'copy', material.title));
       if (!assets.has(file)) {
-        add(file, 'plate', key, [useOf(material, 'copy')], []);
+        add(file, 'plate', key, [useOf(material, 'copy', { from: 0, to: 0 })], []);
       }
     }
     add(cardPath(card.id), 'card', card.id, inputs, edges);

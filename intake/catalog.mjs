@@ -45,12 +45,13 @@ async function openMaterial(root, pkg, input, unavailable) {
     bytes = await readLocal(root, source);
   } catch (error) {
     if (error.code !== 'ENOENT' || !unavailable) throw error;
-    return { ...metadata, problem: 'source-missing', sha256: null, length: null, bytes: null, body: null };
+    return { ...metadata, problem: 'source-missing', sha256: null, length: null, textLength: null, bytes: null, body: null };
   }
   if (!bytes.length) {
     throw new InputError(source, 'empty material');
   }
   let body = null;
+  let textLength = null;
   if (type !== 'illustration') {
     try {
       body = new TextDecoder('utf-8', { fatal: true }).decode(bytes).trim();
@@ -58,21 +59,24 @@ async function openMaterial(root, pkg, input, unavailable) {
       throw new InputError(source, 'text material must be UTF-8');
     }
     string(body, source);
+    textLength = [...body].length;
   }
   return {
     ...metadata,
     sha256: digest(bytes),
     length: bytes.length,
+    textLength,
     bytes,
     body
   };
 }
 
 export class Catalog {
-  constructor(packages, materials) {
+  constructor(packages, materials, quota = null) {
     this.packages = indexed(packages, 'packages');
     this.materials = indexed(materials, 'materials');
     unique(materials, 'material files', m => m.source.toLowerCase());
+    this.quota = quota;
   }
 
   getMaterial(key, field = 'material') {
@@ -92,6 +96,7 @@ export class Catalog {
       source: item.source,
       sha256: item.sha256,
       length: item.length,
+      textLength: item.textLength,
       problem: item.problem ?? null
     };
   }
@@ -99,6 +104,14 @@ export class Catalog {
   inventory() {
     return [...this.materials.keys()].sort(stableOrder).map(key => this.describe(key));
   }
+}
+
+function quotaRecord(raw) {
+  if (raw === undefined || raw === null) return null;
+  if (typeof raw !== 'number' || !Number.isSafeInteger(raw) || raw < 1) {
+    throw new InputError('quota', 'expected a positive integer character allowance');
+  }
+  return raw;
 }
 
 export async function loadCatalog(root, locations, { unavailable = false } = {}) {
@@ -118,5 +131,13 @@ export async function loadCatalog(root, locations, { unavailable = false } = {})
       materials.push(await openMaterial(root, pkg, item, unavailable));
     }
   }
-  return new Catalog(packages, materials);
+  const settingsPath = 'collection.json';
+  let quota = null;
+  try {
+    const settings = await readJson(root, settingsPath);
+    quota = quotaRecord(settings.quota);
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+  return new Catalog(packages, materials, quota);
 }

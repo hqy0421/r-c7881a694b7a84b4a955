@@ -22,7 +22,13 @@ const reasonLabel = {
   'document-missing': 'Instrument file is missing',
   'document-changed': 'Instrument differs from the registry',
   'document-empty': 'Instrument is empty',
-  'document-encoding': 'Instrument is unreadable'
+  'document-encoding': 'Instrument is unreadable',
+  'excerpt-excess': 'Excerpts exceed the package character quota',
+  'excerpt-range': 'Excerpt range does not fit the original text',
+  'excerpt-undeclared': 'Presented excerpt has no provenance record',
+  'excerpt-missing': 'Declared excerpt is not presented',
+  'excerpt-differs': 'Presented excerpt differs from the original text',
+  'excerpt-source': 'Original text for an excerpt is unavailable'
 };
 
 export function reason(code) {
@@ -30,11 +36,15 @@ export function reason(code) {
 }
 
 export function metrics(view, report) {
-  const { topology } = report;
+  const { topology, quota } = report;
+  const quotaNote = quota.limit === null
+    ? 'No package ceiling'
+    : quota.used + ' of ' + quota.limit + ' chars';
   const values = [
     ['At launch', topology.initialFiles + ' files', sizeString(topology.initialBytes)],
     ['Deferred', topology.deferredFiles + ' files', sizeString(topology.deferredBytes)],
     ['Source materials', report.materials.length, sizeString(topology.copiedBytes) + ' copied'],
+    ['Original text', quota.used + ' chars', quotaNote],
     ['Shared files', topology.sharedFiles, topology.edges.dynamic + ' deferred links']
   ];
   view.replaceChildren();
@@ -131,6 +141,6 @@ export function receipt(target, result) {
   }
   add(card, 'h4', 'Receipt held');
   card.append(ordinaryList(result.problems.map(
-    item => item.subject + ' · ' + reason(item.detail) + ' (' + item.code + ')'
+    item => item.subject + ' · ' + item.detail + ' (' + reason(item.code) + ')'
   )));
 }

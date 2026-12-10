@@ -37,6 +37,22 @@ export function affectedEntries(edition, file) {
     .sort(stableOrder);
 }
 
+export function mergeRanges(ranges) {
+  const sorted = ranges
+    .map(range => ({ from: range.from, to: range.to }))
+    .sort((a, b) => stableOrder(a.from, b.from) || stableOrder(a.to, b.to));
+  const merged = [];
+  for (const range of sorted) {
+    const last = merged[merged.length - 1];
+    if (last && range.from <= last.to) {
+      if (range.to > last.to) last.to = range.to;
+    } else {
+      merged.push({ ...range });
+    }
+  }
+  return merged;
+}
+
 export function usageLedger(edition, closure) {
   const ledger = new Map();
   for (const file of closure.files) {
@@ -52,15 +68,25 @@ export function usageLedger(edition, closure) {
         file,
         use: input.use,
         source: input.source,
-        sourceDigest: input.sourceDigest
+        sourceDigest: input.sourceDigest,
+        from: input.from,
+        to: input.to
       });
     }
   }
-  return [...ledger.values()].map(row => ({
-    material: row.material,
-    uses: [...row.uses].sort(stableOrder),
-    appearances: row.appearances
-  })).sort((a, b) => stableOrder(a.material, b.material));
+  return [...ledger.values()].map(row => {
+    const ranges = mergeRanges(row.appearances
+      .filter(appearance => appearance.use === 'embed')
+      .map(appearance => ({ from: appearance.from, to: appearance.to })));
+    return {
+      material: row.material,
+      uses: [...row.uses].sort(stableOrder),
+      appearances: row.appearances,
+      ranges,
+      // Union length: overlapping excerpts and repeated references count once.
+      excerptLength: ranges.reduce((total, range) => total + range.to - range.from, 0)
+    };
+  }).sort((a, b) => stableOrder(a.material, b.material));
 }
 
 export function topology(edition, closure) {

@@ -70,7 +70,7 @@ test('public courtyard is held by delayed contents but public reading room is cl
   assert.equal((await workspace.audit(publicReading)).allowed, true);
   await assert.rejects(workspace.issue(publicCourt), { status: 409 });
   const plan = await workspace.plan(publicCourt);
-  assert.deepEqual(plan.ready, ['reading-room']);
+  assert.deepEqual(plan.ready, ['observatory', 'reading-room']);
   assert.deepEqual(plan.actions.map(row => row.material), ['moon-plate', 'night-text']);
   assert.equal(plan.impact.find(row => row.material === 'dunes').creditedAt.length, 2);
 });
@@ -224,4 +224,107 @@ test('HTTP normal issue and receipt entry points use current live rights', async
   } finally {
     await app.close();
   }
+});
+
+const observatory = { entry: 'observatory', channel: 'public', date: '2026-12-08' };
+
+test('overlapping excerpts from one original are merged and counted once', async () => {
+  const report = await workspace.audit(observatory);
+  assert.equal(report.allowed, true);
+  const ledger = report.excerpts.find(row => row.material === 'ledger');
+  assert.deepEqual(ledger.ranges, [{ from: 0, to: 300 }]);
+  // Two excerpts of 180 and 180 chars overlap by 60: the union is 300, not 360.
+  assert.equal(ledger.excerptLength, 300);
+  assert.deepEqual(ledger.appearances.map(row => [row.file, row.from, row.to]), [
+    ['cards/ledger-dawn.mjs', 0, 180],
+    ['cards/ledger-dusk.mjs', 120, 300]
+  ]);
+  assert.equal(report.quota.used, 300);
+});
+
+test('compiled cards present exactly the declared excerpt slices', async () => {
+  const site = workspace.edition.siteDirectory();
+  const dawn = await readFile(path.join(site, 'cards/ledger-dawn.mjs'), 'utf8');
+  const dusk = await readFile(path.join(site, 'cards/ledger-dusk.mjs'), 'utf8');
+  const original = (await readFile(path.join(defaults.collection, 'packs/studio/ledger.txt'), 'utf8')).trim();
+  const points = [...original];
+  const dawnText = JSON.parse(dawn.match(/"text":("(?:[^"\\]|\\.)*")/)[1]);
+  const duskText = JSON.parse(dusk.match(/"text":("(?:[^"\\]|\\.)*")/)[1]);
+  assert.equal(dawnText, points.slice(0, 180).join(''));
+  assert.equal(duskText, points.slice(120, 300).join(''));
+});
+
+test('two separately legal excerpts together over the quota block distribution', async () => {
+  const { root, desk } = await isolated('quota');
+  await alterJson(path.join(root, 'collection.json'), data => { data.quota = 250; });
+  const report = await desk.audit(observatory);
+  assert.equal(report.allowed, false);
+  const failure = report.failures.find(item => item.code === 'excerpt-excess');
+  assert.ok(failure);
+  assert.deepEqual(failure.detail, { limit: 250, used: 300, excess: 50 });
+  await assert.rejects(desk.issue(observatory), { status: 409 });
+  // A single card stays legal: its 180-character excerpt fits under 250.
+  const single = await desk.audit({ ...observatory, entry: 'reading-room' });
+  assert.equal(single.allowed, true);
+});
+
+test('a shared card referenced more than once never inflates the quota', async () => {
+  const { root, desk } = await isolated('shared-card');
+  await alterJson(path.join(root, 'exhibit.json'), data => {
+    data.cards.find(card => card.id === 'ledger-dusk').inline = ['ledger-dawn'];
+  });
+  const rebuilt = await buildWorkspace({
+    collection: root,
+    storage: path.join(path.dirname(desk.edition.directory), 'shared-rebuild')
+  });
+  const report = await rebuilt.audit(observatory);
+  const ledger = report.excerpts.find(row => row.material === 'ledger');
+  // ledger-dawn is rendered twice (directly and inside ledger-dusk); the range
+  // [0,180) must still contribute only once.
+  assert.deepEqual(ledger.ranges, [{ from: 0, to: 300 }]);
+  assert.equal(ledger.excerptLength, 300);
+  assert.equal(report.quota.used, 300);
+});
+
+test('the slip records provenance for every excerpt and the receipt rechecks the pages', async () => {
+  const packet = await workspace.issue(observatory);
+  const members = decodeTar(packet.bytes);
+  const slip = JSON.parse(members.get('distribution.json'));
+  assert.equal(slip.format, 'bundle-rights/consignment-2');
+  assert.deepEqual(slip.quota, { limit: 1200, used: 300, over: false });
+  const row = slip.excerpts.find(item => item.material === 'ledger');
+  assert.deepEqual(row.ranges, [{ from: 0, to: 300 }]);
+  assert.deepEqual(row.appearances, [
+    { file: 'cards/ledger-dawn.mjs', from: 0, to: 180 },
+    { file: 'cards/ledger-dusk.mjs', from: 120, to: 300 }
+  ]);
+  const credits = members.get('CREDITS.txt').toString('utf8');
+  assert.match(credits, /excerpt chars \[0,180\)/);
+  assert.match(credits, /excerpt chars \[120,300\)/);
+  const result = await workspace.inspect(packet.bytes, observatory);
+  assert.equal(result.accepted, true);
+});
+
+test('receipt holds when the packaged page no longer matches the declared original range', async () => {
+  const packet = await workspace.issue(observatory);
+  const members = decodeTar(packet.bytes);
+  const card = 'site/cards/ledger-dawn.mjs';
+  const tampered = members.get(card).toString('utf8')
+    .replace('"from":0', '"from":10');
+  members.set(card, Buffer.from(tampered));
+  const result = await workspace.inspect(encodeTar(members), observatory);
+  assert.equal(result.accepted, false);
+  assert.ok(result.problems.some(item =>
+    item.code === 'excerpt-undeclared' && item.subject === 'cards/ledger-dawn.mjs'));
+});
+
+test('receipt holds when the slip claims an excerpt the pages do not present', async () => {
+  const packet = await workspace.issue(observatory);
+  const members = decodeTar(packet.bytes);
+  const slip = JSON.parse(members.get('distribution.json').toString('utf8'));
+  slip.excerpts[0].appearances.push({ file: 'cards/ledger-dawn.mjs', from: 400, to: 420 });
+  members.set('distribution.json', Buffer.from(JSON.stringify(slip, null, 2) + '\n'));
+  const result = await workspace.inspect(encodeTar(members), observatory);
+  assert.equal(result.accepted, false);
+  assert.ok(result.problems.some(item => item.code === 'excerpt-missing'));
 });

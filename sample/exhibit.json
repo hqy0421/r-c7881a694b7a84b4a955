@@ -10,6 +10,11 @@
       "id": "reading-room",
       "title": "Reading room",
       "card": "reading-room"
+    },
+    {
+      "id": "observatory",
+      "title": "Ledger room",
+      "card": "ledger-room"
     }
   ],
   "cards": [
@@ -64,6 +69,45 @@
       ],
       "inline": [
         "reading-strip"
+      ],
+      "details": []
+    },
+    {
+      "id": "ledger-dawn",
+      "title": "Ledger at Dawn",
+      "paragraphs": [
+        {
+          "material": "ledger",
+          "from": 0,
+          "to": 180
+        }
+      ],
+      "plates": [],
+      "inline": [],
+      "details": []
+    },
+    {
+      "id": "ledger-dusk",
+      "title": "Ledger at Dusk",
+      "paragraphs": [
+        {
+          "material": "ledger",
+          "from": 120,
+          "to": 300
+        }
+      ],
+      "plates": [],
+      "inline": [],
+      "details": []
+    },
+    {
+      "id": "ledger-room",
+      "title": "The Ledger Room",
+      "paragraphs": [],
+      "plates": [],
+      "inline": [
+        "ledger-dawn",
+        "ledger-dusk"
       ],
       "details": []
     }
